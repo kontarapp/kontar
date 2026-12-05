@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
-<link rel="stylesheet" href="style.css?v=28"/>
+<link rel="stylesheet" href="style.css?v=29"/>
 </head>
 <body>
 
@@ -79,6 +79,9 @@
           <div class="sb-item" id="nav-integracoes" style="display:none" onclick="nav('integracoes',this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M10 13a5 5 0 007.07 0l3-3a5 5 0 00-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 00-7.07 0l-3 3a5 5 0 007.07 7.07l1.5-1.5"/></svg>Integrações
           </div>
+          <div class="sb-item" id="nav-custos" style="display:none" onclick="nav('custos',this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>Custos
+          </div>
         </div>
       </div>
       <div class="topbar-r">
@@ -121,6 +124,22 @@
       <!-- CAPA DE MÓDULOS (tela inicial mobile) -->
       <div id="panel-capa" class="panel active">
         <div id="capa-grid" class="capa-grid"></div>
+      </div>
+
+      <!-- CUSTOS (só o dono do Kontar vê: regra sistema/ no Firestore) -->
+      <div id="panel-custos" class="panel">
+        <div class="ph"><h3>Custos do Google</h3><span class="sub">Quanto o Kontar está gastando no Google Cloud e o consumo do banco contra o limite grátis do dia</span></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+          <button class="btn btn-sm" onclick="renderCustos()">Atualizar</button>
+          <span id="custos-atualizado" style="font-size:12.5px;color:var(--t3)"></span>
+        </div>
+        <div class="kpis" id="custos-kpis"></div>
+        <div class="card" style="margin-top:16px">
+          <div style="font-weight:700;margin-bottom:8px">Últimos 7 dias</div>
+          <div class="tbl"><table><thead><tr><th>Dia</th><th class="r">Leituras</th><th class="r">Gravações</th><th class="r">Exclusões</th><th>Situação</th></tr></thead>
+          <tbody id="custos-dias"></tbody></table></div>
+          <p style="font-size:12.5px;color:var(--t3);margin:10px 0 0">Grátis por dia: 50 mil leituras, 20 mil gravações e 20 mil exclusões. O dia do Google vira às 5h de Brasília (4h no horário de verão dos EUA). Passou do limite, o excesso é cobrado no cartão.</p>
+        </div>
       </div>
 
       <!-- INTEGRAÇÕES -->
@@ -679,7 +698,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="lib/inv-bip-core.js?v=28"></script>
+<script src="lib/inv-bip-core.js?v=29"></script>
 <script>
 // Painel de erros na tela (?debug=1): iPhone/Chrome iOS nao tem console acessivel na loja.
 (function(){
@@ -704,7 +723,7 @@
   setInterval(function(){ if(box) log('INFO','vivo, tela='+(document.querySelector('.page.on,.view.on')||{}).id); },15000);
 })();
 </script>
-<script src="app.js?v=28" defer></script>
+<script src="app.js?v=29" defer></script>
 
 </body>
 </html>

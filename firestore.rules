@@ -29,6 +29,15 @@ service cloud.firestore {
       match /integracao_log/{logId} { allow read: if logado(); }
     }
 
+    // Painel de custos do Google: só quem está em sistema_acesso/painel.emails lê; só as Cloud Functions escrevem.
+    // (A lista de e-mails fica no banco, não aqui: este repositório é público.)
+    match /sistema/{docId} {
+      allow read: if logado() && request.auth.token.email != null
+        && request.auth.token.email in get(/databases/$(database)/documents/sistema_acesso/painel).data.emails;
+      allow write: if false;
+    }
+    match /sistema_acesso/{docId} { allow read, write: if false; }
+
     // Coleções do inventário: qualquer usuário logado lê e escreve
     // (coletores gravam bipagens; admin gerencia inventários/catálogo/auditoria).
     match /inv_inventarios/{invId} {

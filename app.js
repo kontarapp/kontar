@@ -3,7 +3,7 @@
 // Código plain JS (sem bundler), Firebase compat SDK.
 
 // Verificação de versão — roda antes de tudo
-var BUILD = '28';
+var BUILD = '29';
 (function() {
   var vEl = document.getElementById('sb-versao');
   if (vEl) vEl.textContent = 'v' + BUILD;
@@ -668,6 +668,8 @@ function setupRole() {
   show('sb-adm-sec', isAdmin && !isColetor);
   show('nav-users', isAdmin && !isColetor);
   show('nav-integracoes', isAdmin && !isColetor);
+  show('nav-custos', false);
+  if (isAdmin && !isColetor) _checarPainelCustos();
   show('sb-inv-sec', _moduloAtivo('inventario'));
   show('nav-inv-gestao', isAdmin && !isColetor && _moduloAtivo('inventario'));
   show('nav-inv-coleta', false);
@@ -786,6 +788,9 @@ function nav(page, el) {
   }
   if (page==='integracoes') {
     renderIntegracoes();
+  }
+  if (page==='custos') {
+    renderCustos();
   }
   if (page==='usuarios') {
     loadUsersFromFirebase(function(){ renderUsers(); });
@@ -1044,6 +1049,45 @@ function renderIntegracoes() {
       return '<tr><td>' + esc(em) + '</td><td style="font-family:monospace">' + esc(l.rota) + '</td><td style="color:' + (l.status < 400 ? 'var(--g)' : 'var(--r)') + ';font-weight:700">' + esc(l.status) + '</td><td>' + esc(l.ms) + '</td><td>' + esc(l.resumo || '') + '</td></tr>';
     }).join('');
   }).catch(function(e){ if (tb) tb.innerHTML = '<tr><td colspan="5" style="color:var(--r)">Erro ao ler o log: ' + esc(e.message) + '</td></tr>'; });
+}
+// ===== Painel de custos do Google (só aparece pra quem a regra sistema/ deixa ler) =====
+function _checarPainelCustos() {
+  db.collection('sistema').doc('uso').get().then(function(){ var el=document.getElementById('nav-custos'); if (el) el.style.display=''; }).catch(function(){});
+}
+function _fmtN(n) { return Number(n||0).toLocaleString('pt-BR'); }
+function _fmtR(n, moeda) { return Number(n||0).toLocaleString('pt-BR', { style:'currency', currency: moeda||'BRL' }); }
+function _nivelPct(p) { return p >= 1 ? 'k-r' : (p >= 0.7 ? 'k-am' : 'k-ok'); }
+function renderCustos() {
+  var kp = document.getElementById('custos-kpis'), tb = document.getElementById('custos-dias'), at = document.getElementById('custos-atualizado');
+  if (!kp) return;
+  kp.innerHTML = '<div style="color:var(--t3);font-size:13px">Carregando…</div>';
+  Promise.all([db.collection('sistema').doc('custo').get(), db.collection('sistema').doc('uso').get()]).then(function(r){
+    var c = r[0].exists ? r[0].data() : null, u = r[1].exists ? r[1].data() : null;
+    var lim = (u && u.limitesGratis) || { leituras:50000, escritas:20000, exclusoes:20000 };
+    var h = (u && u.hoje) || { leituras:0, escritas:0, exclusoes:0 };
+    var cards = [];
+    if (c) {
+      var pc = c.orcamento ? c.custoMes / c.orcamento : 0;
+      cards.push('<div class="mc ' + (c.custoMes > 0 ? _nivelPct(Math.max(pc, 0.7)) : 'k-ok') + '"><div class="lbl">Gasto no mês</div><div class="val">' + esc(_fmtR(c.custoMes, c.moeda)) + '</div><div style="font-size:12px;color:var(--t3)">alerta em ' + esc(_fmtR(c.orcamento, c.moeda)) + '</div></div>');
+    } else {
+      cards.push('<div class="mc k-pu"><div class="lbl">Gasto no mês</div><div class="val" style="font-size:15px">aguardando</div><div style="font-size:12px;color:var(--t3)">o Google manda o valor algumas vezes por dia</div></div>');
+    }
+    [['leituras','Leituras hoje'],['escritas','Gravações hoje'],['exclusoes','Exclusões hoje']].forEach(function(m){
+      var v = h[m[0]]||0, l = lim[m[0]]||1;
+      cards.push('<div class="mc ' + _nivelPct(v/l) + '"><div class="lbl">' + m[1] + '</div><div class="val">' + esc(_fmtN(v)) + '</div><div style="font-size:12px;color:var(--t3)">' + Math.round(v/l*100) + '% do grátis (' + esc(_fmtN(l)) + ')</div></div>');
+    });
+    kp.innerHTML = cards.join('');
+    var dias = (u && u.dias) || [];
+    tb.innerHTML = dias.length ? dias.slice().reverse().map(function(d){
+      var passou = d.leituras > lim.leituras || d.escritas > lim.escritas || d.exclusoes > lim.exclusoes;
+      var cel = function(v,l){ return '<td class="r" style="' + (v>l?'color:var(--r);font-weight:700':'') + '">' + esc(_fmtN(v)) + '</td>'; };
+      var p = d.dia.split('-');
+      return '<tr><td>' + esc(p[2]+'/'+p[1]) + '</td>' + cel(d.leituras,lim.leituras) + cel(d.escritas,lim.escritas) + cel(d.exclusoes,lim.exclusoes) +
+        '<td>' + (passou ? '<span class="st st-err">Passou do grátis</span>' : '<span class="st st-ok">Grátis</span>') + '</td></tr>';
+    }).join('') : '<tr><td colspan="5" style="color:var(--t3)">Aguardando a primeira coleta (de hora em hora).</td></tr>';
+    var ts = function(x){ return x && x.toDate ? x.toDate().toLocaleString('pt-BR') : '—'; };
+    if (at) at.textContent = 'Consumo atualizado em ' + ts(u && u.atualizadoEm) + ' · gasto atualizado em ' + ts(c && c.atualizadoEm);
+  }).catch(function(e){ kp.innerHTML = '<div style="color:var(--r);font-size:13px">Sem acesso ao painel de custos: ' + esc(e.message) + '</div>'; });
 }
 // Copia texto pro clipboard com feedback no botão (fallback pra navegador sem clipboard API)
 function copiarTexto(txt, btn) {
