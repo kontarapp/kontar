@@ -488,6 +488,8 @@ begin
       Trim(PagBanco.Values[1]), PagBanco.Values[2], Trim(EdBanco.Text), LojasMarcadas(), Desde, Trim(EdEnd.Text));
     SaveStringsToUTF8File(ArqCfg(), Cfg, False);
   end;
+  // Instalação nova = balanço novo: esquece o vínculo e o encerramento do conector anterior.
+  DeleteFile(PastaCfg() + '\estado.json');
 #ifndef TESTE
   // A configuração guarda a senha do banco: só Administradores e o sistema leem.
   RodarOculto(ExpandConstant('{sys}\icacls.exe'), '"' + ArqCfg() + '" /inheritance:r /grant:r *S-1-5-32-544:F *S-1-5-18:F', Codigo);

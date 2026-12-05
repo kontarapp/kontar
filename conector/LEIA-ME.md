@@ -61,3 +61,11 @@ Comandos manuais (na pasta do conector):
 node index.js --testar      testa token e banco, sem gravar nada
 node index.js --uma-vez     roda um ciclo e sai
 ```
+
+## Um balanço por instalação (desde a 1.5.0)
+
+- O conector se vincula ao **primeiro inventário que abrir no ERP** depois da instalação e ignora todos os outros (inclusive os de rotina da loja).
+- Quando esse balanço termina (contagem final gravada no ERP, ou inventário fechado no ERP e balanço encerrado no Kontar), o conector **cancela o token no Kontar**, para todos os servidores que usam esse token, **desativa a tarefa do Windows** e não fala mais com o Kontar.
+- O mesmo acontece se o balanço for apagado no Kontar ou se o token for cancelado.
+- Para o próximo balanço: gere um token novo em **Integrações** e reinstale o conector. A instalação nova apaga o `estado.json` antigo.
+

@@ -9,6 +9,15 @@ function criarRepo(db) {
       if (s.empty) return null;
       const d = s.docs[0]; return { id: d.id, nome: d.data().nome || d.id };
     },
+    // Cancela o token do cliente: toda chamada com ele passa a dar 401 (todos os conectores param).
+    async revogarToken(clienteId, info) {
+      await db.collection('clientes').doc(clienteId).update({
+        'integracao.tokenHash': FieldValue.delete(),
+        'integracao.revogadoEm': FieldValue.serverTimestamp(),
+        'integracao.revogadoMotivo': String((info && info.motivo) || 'balanço concluído').slice(0, 300),
+        'integracao.revogadoBalanco': (info && info.balancoId) ? String(info.balancoId).slice(0, 100) : null
+      });
+    },
     async registrarLog(clienteId, item) {
       await db.collection('clientes').doc(clienteId).collection('integracao_log').add(Object.assign({ em: FieldValue.serverTimestamp() }, item));
     },

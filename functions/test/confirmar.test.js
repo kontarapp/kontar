@@ -20,3 +20,24 @@ test('PATCH erp grava e limpa erro, marca contagemEnviadaEm', async () => {
   await chamar(app, 'PATCH', '/v1/balancos/a/erp', { erro: null, contagemEnviadaEm: true }, H);
   assert.equal(repo.upd[1]['erp.erro'], null); assert.ok(repo.upd[1]['erp.contagemEnviadaEm'] instanceof Date);
 });
+test('confirmar cancela o token do cliente (balanço concluído)', async () => {
+  const repo = repoC({ id: 'a', clienteId: 'loja-teste', status: 'encerrado' });
+  const rev = []; repo.revogarToken = async (cid, info) => { rev.push([cid, info.balancoId]); };
+  const r = await chamar(criarApp({ repo }), 'POST', '/v1/balancos/a/contagem/confirmar', {}, H);
+  assert.equal(r.status, 200); assert.deepEqual(rev, [['loja-teste', 'a']]);
+});
+test('POST /v1/integracao/encerrar cancela o token; sem token dá 401', async () => {
+  const repo = repoC({ id: 'a', clienteId: 'loja-teste', status: 'encerrado' });
+  const rev = []; repo.revogarToken = async (cid, info) => { rev.push([cid, info]); };
+  const app = criarApp({ repo });
+  const r = await chamar(app, 'POST', '/v1/integracao/encerrar', { balancoId: 'a', motivo: 'concluído' }, H);
+  assert.equal(r.status, 200); assert.equal(r.body.tokenCancelado, true);
+  assert.deepEqual(rev, [['loja-teste', { motivo: 'concluído', balancoId: 'a' }]]);
+  assert.equal((await chamar(app, 'POST', '/v1/integracao/encerrar', {}, {})).status, 401);
+});
+test('GET /v1/balancos/:id?leve=1 não conta bipagens', async () => {
+  const repo = repoC({ id: 'a', clienteId: 'loja-teste', status: 'aberto' });
+  let contou = 0; repo.contarBipagens = async () => { contou++; return 7; };
+  const r = await chamar(criarApp({ repo }), 'GET', '/v1/balancos/a?leve=1', null, H);
+  assert.equal(r.status, 200); assert.equal(contou, 0); assert.equal(r.body.status, 'aberto');
+});

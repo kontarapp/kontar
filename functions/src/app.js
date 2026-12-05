@@ -12,6 +12,13 @@ function criarApp(deps) {
   v1.use(exigirToken(deps.repo));
   v1.get('/eu', (req, res) => res.json({ clienteId: req.cliente.id, nome: req.cliente.nome }));
   v1.use('/balancos', rotasBalancos(deps.repo));
+  // Conector concluiu o balanço: corta o token de vez (todos os servidores com ele param). Gerar token novo religa.
+  v1.post('/integracao/encerrar', async (req, res, next) => { try {
+    const c = req.body || {};
+    await deps.repo.revogarToken(req.cliente.id, { motivo: c.motivo, balancoId: c.balancoId });
+    res.locals.resumo = 'token cancelado' + (c.balancoId ? ' (' + String(c.balancoId).slice(0, 60) + ')' : '');
+    res.json({ ok: true, tokenCancelado: true });
+  } catch (e) { next(e); } });
   app.use('/v1', v1);
   app.use((req, res) => res.status(404).json({ erro: 'nao_encontrado', mensagem: 'Rota inexistente' }));
   app.use((err, req, res, next) => {

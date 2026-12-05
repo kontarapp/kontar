@@ -13,6 +13,7 @@ function rotasBalancos(repo) {
   r.get('/:id', async (req, res, next) => { try {
     const b = await repo.obterBalanco(req.cliente.id, req.params.id);
     if (!b) return res.status(404).json({ erro: 'nao_encontrado', mensagem: 'Balanço não encontrado' });
+    if (req.query.leve === '1') return res.json(formatarBalanco(b)); // conector só quer o status: sem contar bipagens
     const bipagens = await repo.contarBipagens(b.id);
     res.json(formatarBalanco(b, { bipagens }));
   } catch (e) { next(e); } });
@@ -108,7 +109,9 @@ function rotasBalancos(repo) {
     if (b.status !== 'encerrado') return res.status(409).json({ erro: 'balanco_aberto', mensagem: 'Só balanço encerrado tem contagem a confirmar' });
     const agora = new Date();
     await repo.atualizarBalanco(b.id, { 'erp.contagemRecebidaEm': agora });
-    res.locals.resumo = 'confirmada';
+    // Balanço concluído: corta o token (inclusive de conectores antigos, que param ao receber 401).
+    if (repo.revogarToken) await repo.revogarToken(req.cliente.id, { motivo: 'contagem confirmada no ERP', balancoId: b.id });
+    res.locals.resumo = 'confirmada, token cancelado';
     res.json({ ok: true, contagemRecebidaEm: agora.toISOString() });
   } catch (e) { next(e); } });
   r.patch('/:id/erp', async (req, res, next) => { try {

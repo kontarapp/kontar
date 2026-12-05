@@ -39,7 +39,9 @@ function criarApi(cfg, opts) {
       const q = []; if (f && f.loja) q.push('loja=' + encodeURIComponent(f.loja)); if (f && f.status) q.push('status=' + encodeURIComponent(f.status));
       return chamar('GET', '/balancos' + (q.length ? '?' + q.join('&') : '')).then(j => j.balancos || []);
     },
-    obterBalanco: (id) => chamar('GET', '/balancos/' + encodeURIComponent(id)),
+    obterBalanco: (id, o) => chamar('GET', '/balancos/' + encodeURIComponent(id) + (o && o.leve ? '?leve=1' : '')),
+    // Cancela o token do cliente no Kontar (todos os conectores com esse token param). Usado ao concluir o balanço.
+    encerrarIntegracao: (info) => chamar('POST', '/integracao/encerrar', info || {}),
     criarBalanco: (b) => chamar('POST', '/balancos', b),
     enviarCatalogo: async (id, itens) => {
       const rota = '/balancos/' + encodeURIComponent(id) + '/catalogo';

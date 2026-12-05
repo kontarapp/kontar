@@ -3,7 +3,7 @@
 // Código plain JS (sem bundler), Firebase compat SDK.
 
 // Verificação de versão — roda antes de tudo
-var BUILD = '27';
+var BUILD = '28';
 (function() {
   var vEl = document.getElementById('sb-versao');
   if (vEl) vEl.textContent = 'v' + BUILD;
@@ -1032,7 +1032,10 @@ function renderIntegracoes() {
   var info = document.getElementById('integ-token-info'), tb = document.getElementById('integ-log');
   db.collection('clientes').doc(cid).get().then(function(d){
     var i = (d.exists && d.data().integracao) || null;
-    if (info) info.textContent = i && i.tokenHash ? ('Token ativo, gerado em ' + (i.geradoEm && i.geradoEm.toDate ? i.geradoEm.toDate().toLocaleString('pt-BR') : '—') + ' por ' + (i.geradoPor || '')) : 'Nenhum token gerado ainda.';
+    var dt = function(x){ return x && x.toDate ? x.toDate().toLocaleString('pt-BR') : '—'; };
+    if (info) info.textContent = i && i.tokenHash ? ('Token ativo, gerado em ' + dt(i.geradoEm) + ' por ' + (i.geradoPor || ''))
+      : (i && i.revogadoEm) ? ('Acesso do conector ENCERRADO em ' + dt(i.revogadoEm) + ' (' + (i.revogadoMotivo || 'balanço concluído') + '). Token cancelado: nenhum servidor fala mais com o Kontar. Para o próximo balanço, gere um token novo e reinstale o conector.')
+      : 'Nenhum token gerado ainda.';
   }).catch(function(){ if (info) info.textContent = 'Não foi possível ler a configuração.'; });
   db.collection('clientes').doc(cid).collection('integracao_log').orderBy('em','desc').limit(100).get().then(function(s){
     if (!tb) return;
@@ -1054,7 +1057,8 @@ function gerarTokenIntegracao() {
   var bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
   var token = Array.from(bytes).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
   hashPassword(token).then(function(hash){
-    return db.collection('clientes').doc(cid).set({ integracao: { tokenHash: hash, geradoEm: firebase.firestore.FieldValue.serverTimestamp(), geradoPor: S.currentUser.nome || S.currentUser.id } }, { merge: true });
+    var del = firebase.firestore.FieldValue.delete();
+    return db.collection('clientes').doc(cid).set({ integracao: { tokenHash: hash, geradoEm: firebase.firestore.FieldValue.serverTimestamp(), geradoPor: S.currentUser.nome || S.currentUser.id, revogadoEm: del, revogadoMotivo: del, revogadoBalanco: del } }, { merge: true });
   }).then(function(){
     var el = document.getElementById('integ-token-novo'); if (el) { el.style.display = 'block'; el.innerHTML = '<div style="font-family:inherit;font-weight:700;margin-bottom:8px">Copie agora. Este token não será mostrado de novo.</div>' +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="integ-token-valor" style="word-break:break-all;flex:1;min-width:200px">' + esc(token) + '</span>' +
