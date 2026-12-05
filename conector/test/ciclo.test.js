@@ -25,6 +25,7 @@ function apiFalsa(balancos) {
     contagem: async (id, porEnd, aberto) => { chamadas.push(aberto ? ['contagem', id, porEnd, true] : ['contagem', id, porEnd]); if (api.falhas.contagem) throw api.falhas.contagem; return { itens: [{ codigo: '18', quantidade: 2 }] }; },
     estadoErp: async (id, c) => { chamadas.push(['estado', id, c]); return { ok: true }; },
     confirmar: async (id) => { chamadas.push(['confirmar', id]); return { ok: true }; },
+    encerrarBalanco: async (id) => { chamadas.push(['encerrarBalanco', id]); if (api.falhas.encerrarBalanco) throw api.falhas.encerrarBalanco; const b = api.balancos.find(x => x.id === id); b.status = 'encerrado'; return JSON.parse(JSON.stringify(b)); },
     encerrarIntegracao: async (info) => { chamadas.push(['encerrar', info]); if (api.falhas.encerrar) throw api.falhas.encerrar; return { ok: true }; }
   };
   return api;
@@ -155,10 +156,22 @@ test('falha na contagem final: não encerra, erro no balanço e só tenta de nov
   assert.strictEqual(erp.chamadas.filter(c => c[0] === 'gravar').length, 2);
 });
 
-test('fechado no ERP e Kontar ainda aberto: olha o Kontar só a cada 10 min', async () => {
-  const api = apiFalsa([{ id: 'k1', status: 'aberto', origem: 'erp', loja: '5', erp: { refErp: '778', catalogoEm: 'a' } }]);
+test('fechado no ERP com balanço aberto no Kontar: encerra o balanço, não relê a contagem e corta tudo', async () => {
+  const api = apiFalsa([{ id: 'k1', status: 'aberto', origem: 'erp', loja: '5', erp: { refErp: '778', catalogoEm: 'a', envioEm: '2026-12-05T20:00:00.000Z' } }]);
   const st = rodador(api, erpFalso([inv(778, { Status: 2 })]), {}, { nIven: 778, balancoId: 'k1' });
-  await st.rodar(); st.t += 60 * 1000; await st.rodar(); st.t += 5 * 60 * 1000; await st.rodar();
+  const r = await st.rodar();
+  assert.deepStrictEqual(nomes(api), ['obter', 'encerrarBalanco', 'estado', 'encerrar']);
+  assert.strictEqual(api.chamadas[2][2].contagemEnviadaEm, true);
+  assert.match(api.chamadas[2][2].erro, /fechado no ERP.*2026-12-05T20:00/);
+  assert.strictEqual(r.encerrado, true); assert.ok(st.estado.encerradoEm);
+});
+
+test('fechado no ERP mas a API ainda não sabe encerrar (404): espera e tenta de novo em 10 min', async () => {
+  const api = apiFalsa([{ id: 'k1', status: 'aberto', origem: 'erp', loja: '5', erp: { refErp: '778', catalogoEm: 'a' } }]);
+  api.falhas.encerrarBalanco = erro(404, 'nao_encontrado');
+  const st = rodador(api, erpFalso([inv(778, { Status: 2 })]), {}, { nIven: 778, balancoId: 'k1' });
+  assert.strictEqual((await st.rodar()).encerrado, false);
+  st.t += 5 * 60 * 1000; await st.rodar();
   assert.strictEqual(api.chamadas.filter(c => c[0] === 'obter').length, 1);
   st.t += 5 * 60 * 1000; await st.rodar();
   assert.strictEqual(api.chamadas.filter(c => c[0] === 'obter').length, 2);

@@ -103,6 +103,17 @@ function rotasBalancos(repo) {
     res.locals.resumo = out.totais.itens + ' itens';
     res.json(out);
   } catch (e) { next(e); } });
+  // Inventário fechado no ERP depois da contagem: o conector encerra o balanço no Kontar (igual ao botão Encerrar do app).
+  r.post('/:id/encerrar', async (req, res, next) => { try {
+    const b = await repo.obterBalanco(req.cliente.id, req.params.id);
+    if (!b) return res.status(404).json({ erro: 'nao_encontrado', mensagem: 'Balanço não encontrado' });
+    if (b.origem !== 'erp') return res.status(409).json({ erro: 'nao_editavel', mensagem: 'Só balanço de origem ERP pode ser encerrado pela API' });
+    if (b.status === 'encerrado') { res.locals.resumo = 'já encerrado'; return res.json(formatarBalanco(b)); }
+    const upd = { status: 'encerrado', encerradoEm: new Date(), encerradoPor: 'conector (inventário fechado no ERP)' };
+    await repo.atualizarBalanco(b.id, upd);
+    res.locals.resumo = 'encerrado pelo ERP';
+    res.json(formatarBalanco(Object.assign({}, b, upd)));
+  } catch (e) { next(e); } });
   r.post('/:id/contagem/confirmar', async (req, res, next) => { try {
     const b = await repo.obterBalanco(req.cliente.id, req.params.id);
     if (!b) return res.status(404).json({ erro: 'nao_encontrado', mensagem: 'Balanço não encontrado' });

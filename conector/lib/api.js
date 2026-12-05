@@ -40,6 +40,8 @@ function criarApi(cfg, opts) {
       return chamar('GET', '/balancos' + (q.length ? '?' + q.join('&') : '')).then(j => j.balancos || []);
     },
     obterBalanco: (id, o) => chamar('GET', '/balancos/' + encodeURIComponent(id) + (o && o.leve ? '?leve=1' : '')),
+    // Encerra o balanço no Kontar (inventário fechado no ERP).
+    encerrarBalanco: (id) => chamar('POST', '/balancos/' + encodeURIComponent(id) + '/encerrar'),
     // Cancela o token do cliente no Kontar (todos os conectores com esse token param). Usado ao concluir o balanço.
     encerrarIntegracao: (info) => chamar('POST', '/integracao/encerrar', info || {}),
     criarBalanco: (b) => chamar('POST', '/balancos', b),

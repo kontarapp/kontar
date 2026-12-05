@@ -6,6 +6,7 @@
 //  2. Cria o balanço no Kontar (origem ERP) e envia o catálogo da loja.
 //  3. Balanço aberto no Kontar → a cada envioDuranteSeg (padrão 300 s; 0 desliga) deixa o ERP igual à contagem do momento.
 //  4. Balanço encerrado no Kontar → manda a diferença final, marca enviada e confirma.
+//     Inventário fechado no ERP com o balanço ainda aberto → encerra o balanço no Kontar (a contagem já foi pelos envios).
 //  5. ENCERRAMENTO DEFINITIVO: concluído o balanço (ou apagado no Kontar, ou token cancelado), o conector pede à API
 //     pra cancelar o token (corta todos os servidores com esse token), grava encerradoEm no estado e para pra sempre.
 //     Pra usar de novo: gerar token novo no Kontar e reinstalar.
@@ -101,8 +102,18 @@ async function rodarCiclo(deps) {
     }
     b.erp = b.erp || {};
 
+    if (b.status !== 'encerrado' && fechadoErp) {
+      // Fechou no ERP (só se fecha depois da contagem): encerra o balanço no Kontar. A contagem já está no ERP pelos
+      // envios durante o balanço; não dá pra gravar mais nada num inventário fechado.
+      try { await api.encerrarBalanco(b.id); }
+      catch (e) { if (e.status === 401) throw e; log.erro('não consegui encerrar o balanço ' + b.id + ' no Kontar (' + e.message + '); tento de novo em 10 min'); return res; }
+      const ultimo = b.erp.envioEm ? ' Último envio da contagem ao ERP: ' + b.erp.envioEm + '.' : '';
+      await api.estadoErp(b.id, { contagemEnviadaEm: true, erro: 'Encerrado automaticamente: inventário ' + inv.nIven + ' fechado no ERP.' + ultimo });
+      log.info('inventário ' + inv.nIven + ' fechado no ERP: balanço ' + b.id + ' encerrado no Kontar');
+      return await encerrar('inventário ' + inv.nIven + ' fechado no ERP; balanço ' + b.id + ' encerrado', true);
+    }
+
     if (b.status !== 'encerrado') {
-      if (fechadoErp) return res;
       if (!b.erp.catalogoEm) {
         try {
           const itens = await erp.catalogo(inv);

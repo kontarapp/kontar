@@ -41,3 +41,13 @@ test('GET /v1/balancos/:id?leve=1 não conta bipagens', async () => {
   const r = await chamar(criarApp({ repo }), 'GET', '/v1/balancos/a?leve=1', null, H);
   assert.equal(r.status, 200); assert.equal(contou, 0); assert.equal(r.body.status, 'aberto');
 });
+test('POST /v1/balancos/:id/encerrar: encerra balanço do ERP; idempotente; recusa origem Kontar', async () => {
+  const b = { id: 'a', clienteId: 'loja-teste', status: 'aberto', origem: 'erp' }; const repo = repoC(b); const app = criarApp({ repo });
+  const r = await chamar(app, 'POST', '/v1/balancos/a/encerrar', {}, H);
+  assert.equal(r.status, 200); assert.equal(r.body.status, 'encerrado');
+  assert.equal(repo.upd[0].status, 'encerrado'); assert.ok(repo.upd[0].encerradoEm instanceof Date); assert.match(repo.upd[0].encerradoPor, /ERP/);
+  b.status = 'encerrado';
+  assert.equal((await chamar(app, 'POST', '/v1/balancos/a/encerrar', {}, H)).status, 200); assert.equal(repo.upd.length, 1);
+  const k = { id: 'k', clienteId: 'loja-teste', status: 'aberto', origem: 'kontar' };
+  assert.equal((await chamar(criarApp({ repo: repoC(k) }), 'POST', '/v1/balancos/k/encerrar', {}, H)).status, 409);
+});
