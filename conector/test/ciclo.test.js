@@ -88,10 +88,35 @@ test('encerrado já enviado, de outra loja ou de origem Kontar: não mexe', asyn
 test('falha ao gravar no ERP: erro no balanço, não marca enviada', async () => {
   const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }]);
   const erp = erpFalso([], { falhaGravar: true });
-  const r = await rodarCiclo({ api, erp, cfg: {}, log: logMudo });
+  const r = await rodarCiclo({ api, erp, cfg: {}, log: logMudo, ultimoEnvio: {} });
   assert.strictEqual(r.erros, 1);
   assert.deepStrictEqual(api.chamadas.filter(c => c[0] === 'estado').map(c => c[2]), [{ erro: 'banco fora' }]);
   assert.strictEqual(api.chamadas.filter(c => c[0] === 'confirmar').length, 0);
+});
+
+test('encerrado no Kontar mas já fechado no ERP: avisa uma vez, marca resolvido e não relê a contagem', async () => {
+  const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '34' } }]);
+  const erp = erpFalso([], { fechado: true });
+  const r = await rodarCiclo({ api, erp, cfg: {}, log: logMudo });
+  assert.strictEqual(api.chamadas.filter(c => c[0] === 'contagem').length, 0);
+  assert.strictEqual(erp.chamadas.filter(c => c[0] === 'gravar').length, 0);
+  const est = api.chamadas.filter(c => c[0] === 'estado');
+  assert.strictEqual(est.length, 1);
+  assert.strictEqual(est[0][2].contagemEnviadaEm, true);
+  assert.match(est[0][2].erro, /já estava fechado no ERP/);
+  assert.strictEqual(r.erros, 0);
+});
+
+test('falha no encerramento: não tenta de novo antes do intervalo', async () => {
+  const bal = [{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }];
+  const erp = erpFalso([], { falhaGravar: true });
+  const ultimoEnvio = {}; let t = 1000000;
+  const rodar = () => rodarCiclo({ api: apiFalsa(bal), erp, cfg: { envioDuranteSeg: 300 }, log: logMudo, ultimoEnvio, agora: () => t });
+  await rodar();
+  t += 60 * 1000; await rodar();
+  assert.strictEqual(erp.chamadas.filter(c => c[0] === 'gravar').length, 1);
+  t += 300 * 1000; await rodar();
+  assert.strictEqual(erp.chamadas.filter(c => c[0] === 'gravar').length, 2);
 });
 
 test('não cadastrados ficam de fora e aparecem como aviso no balanço', async () => {

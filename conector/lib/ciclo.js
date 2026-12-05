@@ -103,17 +103,26 @@ async function rodarCiclo(deps) {
     if (b.origem !== 'erp' || !b.erp || !b.erp.refErp || b.status !== 'encerrado' || b.erp.contagemEnviadaEm) continue;
     if (!/^\d+$/.test(String(b.erp.refErp))) continue;
     if (lojas.length && lojas.indexOf(Number(b.loja)) < 0) continue;
+    // Falhou antes: só tenta de novo depois do intervalo (senão relê a contagem inteira a cada ciclo, o que custa caro no Firestore).
+    const espera = (intervalo || 300) * 1000;
+    if (envios['fim:' + b.id] && agora - envios['fim:' + b.id] < espera) continue;
     try {
       const inv = await erp.inventario(b.erp.refErp);
       if (!inv) throw new Error('Inventário ' + b.erp.refErp + ' não encontrado no ERP');
+      if (erp.estaFechado && erp.estaFechado(inv)) {
+        // Fechado no ERP antes de encerrar no Kontar: não há onde gravar. Avisa no balanço e encerra o assunto (não tenta mais).
+        await api.estadoErp(b.id, { contagemEnviadaEm: true, erro: 'Inventário ' + inv.nIven + ' já estava fechado no ERP quando o balanço foi encerrado; contagem final não gravada pelo conector' });
+        log.info('inventário ' + inv.nIven + ' já fechado no ERP: balanço ' + b.id + ' marcado sem gravar a contagem final');
+        continue;
+      }
       const contagem = await api.contagem(b.id, !!cfg.porEndereco);
       const r = await erp.sincronizarContagem(inv, contagem, opcoes);
       await api.estadoErp(b.id, { contagemEnviadaEm: true, erro: resumoIgnorados(r.ignorados) });
       await api.confirmar(b.id);
       res.contagens++;
-      delete envios[b.id];
+      delete envios[b.id]; delete envios['fim:' + b.id];
       log.info('contagem final no ERP: inventário ' + inv.nIven + ', ' + resumoEnvio(r) + (r.ignorados.length ? ', ' + r.ignorados.length + ' ignorado(s)' : ''));
-    } catch (e) { await marcarErro(b, e); }
+    } catch (e) { envios['fim:' + b.id] = agora; await marcarErro(b, e); }
   }
   return res;
 }
