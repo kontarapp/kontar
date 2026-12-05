@@ -49,12 +49,17 @@ async function rodarCiclo(deps) {
     if (b && b.id) { try { await api.estadoErp(b.id, { erro: String(e.message).slice(0, 500) }); } catch (e2) { log.erro('não consegui gravar o erro no balanço: ' + e2.message); } }
   };
 
+  // Nenhum inventário aberto no ERP → nada a fazer: não chama o Kontar (zero leitura no Firestore, zero custo).
+  // Balanço encerrado no Kontar com o inventário ainda aberto no ERP continua sendo tratado (o inventário está na lista).
+  const abertosErp = await erp.listarAbertos(lojas);
+  if (!abertosErp.length) return res;
+
   const doKontar = await api.listarBalancos({});
   const porRef = {};
   doKontar.forEach(b => { if (b.origem === 'erp' && b.erp && b.erp.refErp) porRef[String(b.erp.refErp)] = b; });
 
   // 1 e 2 — inventários abertos no ERP
-  for (const inv of await erp.listarAbertos(lojas)) {
+  for (const inv of abertosErp) {
     let b = porRef[String(inv.nIven)];
     try {
       if (!b) {

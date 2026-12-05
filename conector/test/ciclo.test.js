@@ -5,6 +5,8 @@ const { rodarCiclo, expandirEnderecos } = require('../lib/ciclo');
 const { criarApi } = require('../lib/api');
 
 const logMudo = { info() {}, erro() {} };
+// Inventário 778 aberto no ERP (o conector só fala com o Kontar quando há inventário aberto no ERP).
+const INV778 = [{ nIven: 778, nLoja: 5, Tipo: 'GERAL', Nome: 'G' }];
 
 function apiFalsa(balancos) {
   const chamadas = [];
@@ -66,7 +68,7 @@ test('catálogo vazio no ERP vira erro no balanço', async () => {
 
 test('balanço encerrado: grava contagem no ERP, marca enviada e confirma', async () => {
   const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778', catalogoEm: 'a', contagemEnviadaEm: null } }]);
-  const erp = erpFalso([]);
+  const erp = erpFalso(INV778);
   const r = await rodarCiclo({ api, erp, cfg: { porEndereco: true, app: 0 }, log: logMudo });
   assert.strictEqual(r.contagens, 1);
   assert.deepStrictEqual(erp.chamadas.find(c => c[0] === 'gravar'), ['gravar', 778, { app: 0, porEndereco: true }]);
@@ -87,7 +89,7 @@ test('encerrado já enviado, de outra loja ou de origem Kontar: não mexe', asyn
 
 test('falha ao gravar no ERP: erro no balanço, não marca enviada', async () => {
   const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }]);
-  const erp = erpFalso([], { falhaGravar: true });
+  const erp = erpFalso(INV778, { falhaGravar: true });
   const r = await rodarCiclo({ api, erp, cfg: {}, log: logMudo, ultimoEnvio: {} });
   assert.strictEqual(r.erros, 1);
   assert.deepStrictEqual(api.chamadas.filter(c => c[0] === 'estado').map(c => c[2]), [{ erro: 'banco fora' }]);
@@ -95,8 +97,8 @@ test('falha ao gravar no ERP: erro no balanço, não marca enviada', async () =>
 });
 
 test('encerrado no Kontar mas já fechado no ERP: avisa uma vez, marca resolvido e não relê a contagem', async () => {
-  const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '34' } }]);
-  const erp = erpFalso([], { fechado: true });
+  const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }]);
+  const erp = erpFalso(INV778, { fechado: true });
   const r = await rodarCiclo({ api, erp, cfg: {}, log: logMudo });
   assert.strictEqual(api.chamadas.filter(c => c[0] === 'contagem').length, 0);
   assert.strictEqual(erp.chamadas.filter(c => c[0] === 'gravar').length, 0);
@@ -109,7 +111,7 @@ test('encerrado no Kontar mas já fechado no ERP: avisa uma vez, marca resolvido
 
 test('falha no encerramento: não tenta de novo antes do intervalo', async () => {
   const bal = [{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }];
-  const erp = erpFalso([], { falhaGravar: true });
+  const erp = erpFalso(INV778, { falhaGravar: true });
   const ultimoEnvio = {}; let t = 1000000;
   const rodar = () => rodarCiclo({ api: apiFalsa(bal), erp, cfg: { envioDuranteSeg: 300 }, log: logMudo, ultimoEnvio, agora: () => t });
   await rodar();
@@ -119,9 +121,18 @@ test('falha no encerramento: não tenta de novo antes do intervalo', async () =>
   assert.strictEqual(erp.chamadas.filter(c => c[0] === 'gravar').length, 2);
 });
 
+test('nenhum inventário aberto no ERP: não chama o Kontar, mesmo com balanço encerrado pendente', async () => {
+  const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }]);
+  let listou = 0; api.listarBalancos = async () => { listou++; return []; };
+  const r = await rodarCiclo({ api, erp: erpFalso([]), cfg: {}, log: logMudo, ultimoEnvio: {} });
+  assert.strictEqual(listou, 0);
+  assert.strictEqual(api.chamadas.length, 0);
+  assert.deepStrictEqual(r, { criados: 0, catalogos: 0, envios: 0, contagens: 0, erros: 0 });
+});
+
 test('não cadastrados ficam de fora e aparecem como aviso no balanço', async () => {
   const api = apiFalsa([{ id: 'x', status: 'encerrado', origem: 'erp', loja: '5', erp: { refErp: '778' } }]);
-  const erp = erpFalso([], { ignorados: [{ codigo: '999', quantidade: 1 }] });
+  const erp = erpFalso(INV778, { ignorados: [{ codigo: '999', quantidade: 1 }] });
   await rodarCiclo({ api, erp, cfg: {}, log: logMudo });
   const est = api.chamadas.find(c => c[0] === 'estado')[2];
   assert.strictEqual(est.contagemEnviadaEm, true);
@@ -159,7 +170,7 @@ test('aviso separa fora da lista do parcial e não cadastrados', () => {
 
 test('balanço aberto: manda a contagem do momento pro ERP e só repete depois do intervalo', async () => {
   const api = apiFalsa([{ id: 'ab', status: 'aberto', origem: 'erp', loja: '5', erp: { refErp: '778', catalogoEm: '2026-10-30T10:00:00Z' } }]);
-  const erp = erpFalso([]), envios = {};
+  const erp = erpFalso(INV778), envios = {};
   let t = 1000000;
   const rodar = () => rodarCiclo({ api, erp, cfg: { lojas: [5], porEndereco: true }, log: logMudo, ultimoEnvio: envios, agora: () => t });
   assert.deepStrictEqual(await rodar(), { criados: 0, catalogos: 0, envios: 1, contagens: 0, erros: 0 });
@@ -187,7 +198,7 @@ test('balanço aberto sem catálogo, desligado (envioDuranteSeg 0) ou inventári
 
 test('falha no envio durante a contagem vira erro no balanço e espera o intervalo', async () => {
   const api = apiFalsa([{ id: 'ae', status: 'aberto', origem: 'erp', loja: '5', erp: { refErp: '778', catalogoEm: 'x' } }]);
-  const erp = erpFalso([], { falhaGravar: true }), envios = {};
+  const erp = erpFalso(INV778, { falhaGravar: true }), envios = {};
   const r = await rodarCiclo({ api, erp, cfg: {}, log: logMudo, ultimoEnvio: envios, agora: () => 5000 });
   assert.strictEqual(r.erros, 1);
   assert.match(api.chamadas.find(c => c[0] === 'estado')[2].erro, /banco fora/);
