@@ -304,3 +304,34 @@ td strong{font-weight:700;color:var(--t)}
   .g4,.g3{grid-template-columns:1fr!important}
   .capa-grid{grid-template-columns:repeat(2,1fr)}
 }
+
+/* CUSTOS DO GOOGLE */
+.cst-wrap{max-width:1120px}
+.cst-upd{font-size:12px;color:var(--t3);font-variant-numeric:tabular-nums}
+.cst-banner{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:var(--r8);border:1px solid var(--line);background:var(--w);box-shadow:var(--sh1);margin-bottom:14px}
+.cst-banner .bi{flex-shrink:0;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:var(--gray);color:var(--t3)}
+.cst-banner .bi svg{width:18px;height:18px}
+.cst-banner .bt{font-size:14.5px;font-weight:800;letter-spacing:-0.01em;line-height:1.3;text-wrap:balance}
+.cst-banner .bd{font-size:13px;color:var(--t2);margin-top:2px;text-wrap:pretty}
+.cst-banner.ok{background:#f6fdf8;border-color:#bbf7d0}.cst-banner.ok .bi{background:var(--g3);color:var(--g)}
+.cst-banner.warn{background:#fffbeb;border-color:#fde68a}.cst-banner.warn .bi{background:var(--am2);color:var(--am)}
+.cst-banner.err{background:#fef6f6;border-color:var(--r3)}.cst-banner.err .bi{background:var(--r2);color:var(--r)}.cst-banner.err .bt{color:var(--r)}
+.mc .meter{order:3;height:6px;border-radius:99px;background:var(--gray);overflow:hidden;margin:2px 0}
+.mc .meter>i{display:block;height:100%;border-radius:99px;background:var(--g2);transition:width 400ms cubic-bezier(.2,.7,.3,1)}
+.mc .meter.am>i{background:var(--amd)}.mc .meter.r>i{background:var(--rd)}
+.mc .meter+.sub{order:4}
+.mc.over .val{color:var(--r)}
+.mc .sub b{font-weight:700;color:var(--r)}
+.cst-h{display:flex;align-items:baseline;gap:10px;margin-top:24px}
+.cst-h .t{font-size:15px;font-weight:800;letter-spacing:-0.01em}
+.cst-h .d{font-size:12.5px;color:var(--t3)}
+#custos-dias td.r{font-family:var(--mono);font-variant-numeric:tabular-nums}
+#custos-dias td.over{color:var(--r);font-weight:600}
+#custos-dias .dia{font-weight:700;color:var(--t)}
+#custos-dias .dia small{display:block;white-space:nowrap;font-size:11.5px;font-weight:500;color:var(--t3)}
+#custos-dias tr.hoje td{background:var(--surface2)}
+.cst-bar{height:4px;width:120px;margin:5px 0 0 auto;border-radius:99px;background:var(--gray);overflow:hidden}
+.cst-bar>i{display:block;height:100%;border-radius:99px;background:var(--g2)}
+td.over .cst-bar>i{background:var(--rd)}
+.cst-nota{font-size:12.5px;color:var(--t3);margin:12px 2px 0;max-width:86ch;text-wrap:pretty}
+.cst-vazio{color:var(--t3);font-size:13px;padding:6px 2px}

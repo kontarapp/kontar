@@ -3,7 +3,7 @@
 // Código plain JS (sem bundler), Firebase compat SDK.
 
 // Verificação de versão — roda antes de tudo
-var BUILD = '29';
+var BUILD = '30';
 (function() {
   var vEl = document.getElementById('sb-versao');
   if (vEl) vEl.textContent = 'v' + BUILD;
@@ -1056,38 +1056,95 @@ function _checarPainelCustos() {
 }
 function _fmtN(n) { return Number(n||0).toLocaleString('pt-BR'); }
 function _fmtR(n, moeda) { return Number(n||0).toLocaleString('pt-BR', { style:'currency', currency: moeda||'BRL' }); }
-function _nivelPct(p) { return p >= 1 ? 'k-r' : (p >= 0.7 ? 'k-am' : 'k-ok'); }
+var _CST_ICO = {
+  gasto: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+  leituras: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  escritas: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+  exclusoes: '<path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>',
+  ok: '<path d="M20 6L9 17l-5-5"/>',
+  alerta: '<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  espera: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
+};
+function _cstSvg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + _CST_ICO[k] + '</svg>'; }
+// Cartão com ícone, valor, barra até o limite e texto de apoio. pct = valor / limite.
+function _cstCartao(ico, rotulo, valor, pct, apoio) {
+  var nv = pct > 1 ? 'r' : (pct >= 0.7 ? 'am' : 'ok');
+  return '<div class="mc ' + (nv === 'r' ? 'k-r over' : nv === 'am' ? 'k-am' : 'k-ok') + '"><span class="ico">' + _cstSvg(ico) + '</span>' +
+    '<div class="lbl">' + rotulo + '</div><div class="val">' + valor + '</div>' +
+    '<div class="meter ' + (nv === 'ok' ? '' : nv) + '"><i style="width:' + Math.max(2, Math.min(100, Math.round(pct * 100))) + '%"></i></div>' +
+    '<div class="sub">' + apoio + '</div></div>';
+}
 function renderCustos() {
-  var kp = document.getElementById('custos-kpis'), tb = document.getElementById('custos-dias'), at = document.getElementById('custos-atualizado');
+  var kp = document.getElementById('custos-kpis'), tb = document.getElementById('custos-dias'), at = document.getElementById('custos-atualizado'), bn = document.getElementById('custos-banner');
   if (!kp) return;
-  kp.innerHTML = '<div style="color:var(--t3);font-size:13px">Carregando…</div>';
+  if (!kp.innerHTML) kp.innerHTML = '<div class="cst-vazio">Carregando…</div>';
   Promise.all([db.collection('sistema').doc('custo').get(), db.collection('sistema').doc('uso').get()]).then(function(r){
     var c = r[0].exists ? r[0].data() : null, u = r[1].exists ? r[1].data() : null;
     var lim = (u && u.limitesGratis) || { leituras:50000, escritas:20000, exclusoes:20000 };
     var h = (u && u.hoje) || { leituras:0, escritas:0, exclusoes:0 };
+    var M = [['leituras','Leituras hoje','leituras'],['escritas','Gravações hoje','gravações'],['exclusoes','Exclusões hoje','exclusões']];
+
+    // Faixa de situação: o pior caso primeiro
+    var acimaHoje = M.filter(function(m){ return (h[m[0]]||0) > lim[m[0]]; });
+    var gastoAcima = c && c.orcamento && c.custoMes > c.orcamento;
+    var cls, ico, tit, det;
+    if (acimaHoje.length) {
+      cls = 'err'; ico = 'alerta';
+      tit = 'Hoje passou do limite grátis de ' + acimaHoje.map(function(m){ return m[2]; }).join(' e ');
+      det = acimaHoje.map(function(m){ return _fmtN((h[m[0]]||0) - lim[m[0]]) + ' ' + m[2] + ' acima do grátis'; }).join(' · ') + '. O excesso é cobrado no cartão.';
+    } else if (gastoAcima) {
+      cls = 'warn'; ico = 'alerta';
+      tit = 'Hoje está dentro do grátis, mas o gasto do mês já passou do alerta';
+      det = _fmtR(c.custoMes, c.moeda) + ' no mês, alerta em ' + _fmtR(c.orcamento, c.moeda) + '. O valor vem de dias anteriores que passaram do limite.';
+    } else if (!u) {
+      cls = ''; ico = 'espera'; tit = 'Aguardando a primeira coleta de consumo'; det = 'O consumo é coletado de hora em hora.';
+    } else {
+      cls = 'ok'; ico = 'ok'; tit = 'Tudo dentro do grátis hoje';
+      det = c ? ('Gasto do mês: ' + _fmtR(c.custoMes, c.moeda) + '.') : 'O Google ainda não mandou o gasto do mês.';
+    }
+    if (bn) bn.innerHTML = '<div class="cst-banner ' + cls + '"><span class="bi">' + _cstSvg(ico) + '</span><div><div class="bt">' + esc(tit) + '</div><div class="bd">' + esc(det) + '</div></div></div>';
+
+    // Cartões
     var cards = [];
     if (c) {
-      var pc = c.orcamento ? c.custoMes / c.orcamento : 0;
-      cards.push('<div class="mc ' + (c.custoMes > 0 ? _nivelPct(Math.max(pc, 0.7)) : 'k-ok') + '"><div class="lbl">Gasto no mês</div><div class="val">' + esc(_fmtR(c.custoMes, c.moeda)) + '</div><div style="font-size:12px;color:var(--t3)">alerta em ' + esc(_fmtR(c.orcamento, c.moeda)) + '</div></div>');
+      var pg = c.orcamento ? c.custoMes / c.orcamento : 0;
+      cards.push(_cstCartao('gasto', 'Gasto no mês', esc(_fmtR(c.custoMes, c.moeda)), pg,
+        pg > 1 ? ('<b>' + esc(_fmtR(c.custoMes - c.orcamento, c.moeda)) + ' acima</b> do alerta de ' + esc(_fmtR(c.orcamento, c.moeda)))
+               : ('alerta em ' + esc(_fmtR(c.orcamento, c.moeda)))));
     } else {
-      cards.push('<div class="mc k-pu"><div class="lbl">Gasto no mês</div><div class="val" style="font-size:15px">aguardando</div><div style="font-size:12px;color:var(--t3)">o Google manda o valor algumas vezes por dia</div></div>');
+      cards.push('<div class="mc k-pu"><span class="ico">' + _cstSvg('espera') + '</span><div class="lbl">Gasto no mês</div><div class="val" style="font-size:18px">aguardando</div><div class="sub">o Google manda o valor algumas vezes por dia</div></div>');
     }
-    [['leituras','Leituras hoje'],['escritas','Gravações hoje'],['exclusoes','Exclusões hoje']].forEach(function(m){
-      var v = h[m[0]]||0, l = lim[m[0]]||1;
-      cards.push('<div class="mc ' + _nivelPct(v/l) + '"><div class="lbl">' + m[1] + '</div><div class="val">' + esc(_fmtN(v)) + '</div><div style="font-size:12px;color:var(--t3)">' + Math.round(v/l*100) + '% do grátis (' + esc(_fmtN(l)) + ')</div></div>');
+    M.forEach(function(m){
+      var v = h[m[0]]||0, l = lim[m[0]]||1, p = v / l;
+      cards.push(_cstCartao(m[2] === 'leituras' ? 'leituras' : m[0], m[1], esc(_fmtN(v)), p,
+        p > 1 ? ('<b>' + esc(_fmtN(v - l)) + ' acima</b> do grátis (' + esc(_fmtN(l)) + ')')
+              : (Math.round(p * 100) + '% do grátis (' + esc(_fmtN(l)) + ')')));
     });
     kp.innerHTML = cards.join('');
-    var dias = (u && u.dias) || [];
-    tb.innerHTML = dias.length ? dias.slice().reverse().map(function(d){
+
+    // Tabela: hoje + dias fechados, do mais recente pro mais antigo
+    var SEM = ['dom','seg','ter','qua','qui','sex','sáb'];
+    var linhas = ((u && u.dias) || []).slice().reverse().map(function(d){ return { dia: d.dia, leituras: d.leituras||0, escritas: d.escritas||0, exclusoes: d.exclusoes||0 }; });
+    if (u) linhas.unshift({ hoje: true, leituras: h.leituras||0, escritas: h.escritas||0, exclusoes: h.exclusoes||0 });
+    var maxL = Math.max.apply(null, linhas.map(function(x){ return x.leituras; }).concat([lim.leituras]));
+    var cel = function(v, l, barra){
+      return '<td class="r' + (v > l ? ' over' : '') + '">' + esc(_fmtN(v)) + (barra ? '<div class="cst-bar"><i style="width:' + Math.max(2, Math.round(v / maxL * 100)) + '%"></i></div>' : '') + '</td>';
+    };
+    tb.innerHTML = linhas.length ? linhas.map(function(d){
       var passou = d.leituras > lim.leituras || d.escritas > lim.escritas || d.exclusoes > lim.exclusoes;
-      var cel = function(v,l){ return '<td class="r" style="' + (v>l?'color:var(--r);font-weight:700':'') + '">' + esc(_fmtN(v)) + '</td>'; };
-      var p = d.dia.split('-');
-      return '<tr><td>' + esc(p[2]+'/'+p[1]) + '</td>' + cel(d.leituras,lim.leituras) + cel(d.escritas,lim.escritas) + cel(d.exclusoes,lim.exclusoes) +
+      var rot;
+      if (d.hoje) rot = '<span class="dia">Hoje<small>parcial, até agora</small></span>';
+      else { var p = d.dia.split('-'), dt = new Date(+p[0], +p[1]-1, +p[2]); rot = '<span class="dia">' + esc(p[2] + '/' + p[1]) + '<small>' + SEM[dt.getDay()] + '</small></span>'; }
+      return '<tr' + (d.hoje ? ' class="hoje"' : '') + '><td>' + rot + '</td>' + cel(d.leituras, lim.leituras, true) + cel(d.escritas, lim.escritas) + cel(d.exclusoes, lim.exclusoes) +
         '<td>' + (passou ? '<span class="st st-err">Passou do grátis</span>' : '<span class="st st-ok">Grátis</span>') + '</td></tr>';
     }).join('') : '<tr><td colspan="5" style="color:var(--t3)">Aguardando a primeira coleta (de hora em hora).</td></tr>';
-    var ts = function(x){ return x && x.toDate ? x.toDate().toLocaleString('pt-BR') : '—'; };
-    if (at) at.textContent = 'Consumo atualizado em ' + ts(u && u.atualizadoEm) + ' · gasto atualizado em ' + ts(c && c.atualizadoEm);
-  }).catch(function(e){ kp.innerHTML = '<div style="color:var(--r);font-size:13px">Sem acesso ao painel de custos: ' + esc(e.message) + '</div>'; });
+
+    var hm = function(x){ return x && x.toDate ? x.toDate().toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '—'; };
+    if (at) at.textContent = 'consumo ' + hm(u && u.atualizadoEm) + ' · gasto ' + hm(c && c.atualizadoEm);
+  }).catch(function(e){
+    if (bn) bn.innerHTML = '';
+    kp.innerHTML = '<div class="cst-vazio" style="color:var(--r)">Sem acesso ao painel de custos: ' + esc(e.message) + '</div>';
+  });
 }
 // Copia texto pro clipboard com feedback no botão (fallback pra navegador sem clipboard API)
 function copiarTexto(txt, btn) {
